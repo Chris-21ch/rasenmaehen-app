@@ -361,7 +361,19 @@ $("homeMonth").value=monthNow();$("billingMonth").value=monthNow();
 $("homeMonth").onchange=renderHome;
 $("billingMonth").onchange=renderBilling;
 $("billingPerson").onchange=renderBilling;
-$("printReport").onclick=()=>window.print();
+$("printReport").onclick=()=>{
+ const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+ const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+ if(standalone&&ios){
+  const url=new URL(location.href);
+  url.searchParams.set("printReport","1");
+  url.searchParams.set("month",$("billingMonth").value);
+  url.searchParams.set("person",$("billingPerson").value||"all");
+  window.open(url.toString(),"_blank");
+  return;
+ }
+ window.print();
+};
 
 $("exportData").onclick=()=>{
  const backup={app:"Rasenmähen-Abrechnung",version:2,createdAt:new Date().toISOString(),data};
@@ -388,6 +400,14 @@ $("importData").onclick=()=>{
 
 load();
 resetWork();
+const printParams=new URLSearchParams(location.search);
+if(printParams.get("printReport")==="1"){
+ const requestedMonth=printParams.get("month"),requestedPerson=printParams.get("person");
+ if(/^\d{4}-\d{2}$/.test(requestedMonth||""))$("billingMonth").value=requestedMonth;
+ document.querySelector('nav button[data-tab="billing"]').click();
+ if(requestedPerson&&[...$("billingPerson").options].some(option=>option.value===requestedPerson))$("billingPerson").value=requestedPerson;
+ renderBilling();
+}
 render();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 </script>

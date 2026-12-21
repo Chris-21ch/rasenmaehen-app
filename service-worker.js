@@ -1,4 +1,4 @@
-const CACHE = "rasenmaehen-pwa-v1";
+const CACHE = "rasenmaehen-pwa-v2";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", event => {
