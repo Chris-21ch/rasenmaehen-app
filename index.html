@@ -141,10 +141,18 @@ hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
 </section>
 
 <section id="billing">
-<h2>Monatsabrechnung</h2>
+<h2>Abrechnung</h2>
 <div class="card no-print">
-<label for="billingMonth">Monat auswählen</label>
-<input type="month" id="billingMonth">
+<label for="billingPeriod">Abrechnungszeitraum</label>
+<select id="billingPeriod"><option value="month">Monatsabrechnung</option><option value="year">Jahresabrechnung</option></select>
+<div id="billingMonthField">
+ <label for="billingMonth">Monat auswählen</label>
+ <input type="month" id="billingMonth">
+</div>
+<div id="billingYearField" style="display:none">
+ <label for="billingYear">Jahr auswählen</label>
+ <input type="number" id="billingYear" min="2000" max="2100" step="1" inputmode="numeric">
+</div>
 <label for="billingPerson">Person auswählen</label>
 <select id="billingPerson"><option value="all">Alle Personen</option></select>
 <button class="action" id="printReport">Abrechnung drucken / PDF speichern</button>
@@ -335,31 +343,56 @@ function renderHome(){
  }).join(""):'<div class="empty">Lege zuerst eine Person an.</div>';
 }
 function renderBilling(){
- const m=$("billingMonth").value||monthNow();$("billingMonth").value=m;
+ const period=$("billingPeriod").value||"month";
+ $("billingMonthField").style.display=period==="month"?"block":"none";
+ $("billingYearField").style.display=period==="year"?"block":"none";
  const chosen=$("billingPerson").value||"all";
- const works=monthWorks(m).filter(w=>chosen==="all"||w.personId===chosen);
+ let works, title;
+ if(period==="year"){
+  const y=String($("billingYear").value||new Date().getFullYear());$("billingYear").value=y;
+  works=data.works.filter(w=>w.date?.slice(0,4)===y);
+  title=`Jahresabrechnung ${safe(y)}`;
+ }else{
+  const m=$("billingMonth").value||monthNow();$("billingMonth").value=m;
+  works=monthWorks(m);
+  title=`Monatsabrechnung ${safe(m)}`;
+ }
+ works=works.filter(w=>chosen==="all"||w.personId===chosen).sort((a,b)=>a.date.localeCompare(b.date));
  const t=total(works);
- let html=`<h2>Abrechnung ${safe(m)}</h2>`;
+ const monthlyRows=entries=>{
+  const byMonth=new Map();
+  entries.forEach(w=>{const key=w.date.slice(0,7);if(!byMonth.has(key))byMonth.set(key,[]);byMonth.get(key).push(w);});
+  return [...byMonth.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,ws])=>{
+   const mt=total(ws),[y,m]=key.split("-");
+   const monthName=new Intl.DateTimeFormat("de-AT",{month:"long",year:"numeric"}).format(new Date(Number(y),Number(m)-1,1));
+   return `<div class="item itemtop"><span>${safe(monthName)}<span class="muted"> · ${num(mt.hours)} Std.</span></span><span class="amount">${money(mt.amount)}</span></div>`;
+  }).join("")||'<div class="empty">Keine Arbeiten in diesem Zeitraum.</div>';
+ };
+ let html=`<h2>${title}</h2>`;
  if(chosen==="all"){
   html+='<h3>Übersicht aller Personen</h3>';
   const ids=[...new Set(works.map(w=>w.personId))];
   html+=ids.map(pid=>{
-   const ws=works.filter(w=>w.personId===pid),pt=total(ws);
-   return `<div class="item"><div class="total"><span>${safe(ws[0].personName)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div></div>`;
-  }).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
+   const ws=works.filter(w=>w.personId===pid),pt=total(ws),name=ws[0].personName||person(pid)?.name||"Person";
+   return period==="year"
+    ? `<div class="item"><div class="total"><span>${safe(name)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div>${monthlyRows(ws)}</div>`
+    : `<div class="item"><div class="total"><span>${safe(name)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div></div>`;
+  }).join("")||`<div class="empty">Keine Arbeiten in diesem ${period==="year"?"Jahr":"Monat"}.</div>`;
  }else{
   const p=person(chosen),name=p?.name||works[0]?.personName||"Person";
   html+=`<h3>${safe(name)}</h3>`;
   if(p?.address)html+=`<div class="muted">${safe(p.address)}</div>`;
   html+='<hr>';
-  html+=works.map(w=>`<div class="item"><div class="itemtop"><strong>${safe(formatDate(w.date))}</strong><span class="amount">${money(w.hours*w.rate)}</span></div><div class="muted">${num(w.hours)} Std. × ${money(w.rate)}</div>${w.note?`<div>${safe(w.note)}</div>`:""}</div>`).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
+  html+=period==="year"?monthlyRows(works):works.map(w=>`<div class="item"><div class="itemtop"><strong>${safe(formatDate(w.date))}</strong><span class="amount">${money(w.hours*w.rate)}</span></div><div class="muted">${num(w.hours)} Std. × ${money(w.rate)}</div>${w.note?`<div>${safe(w.note)}</div>`:""}</div>`).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
  }
  html+=`<hr><div class="total"><span>Gesamtstunden</span><span>${num(t.hours)} h</span></div><div class="total"><span>Gesamtbetrag</span><span>${money(t.amount)}</span></div>`;
  $("report").innerHTML=html;
 }
-$("homeMonth").value=monthNow();$("billingMonth").value=monthNow();
+$("homeMonth").value=monthNow();$("billingMonth").value=monthNow();$("billingYear").value=new Date().getFullYear();
 $("homeMonth").onchange=renderHome;
 $("billingMonth").onchange=renderBilling;
+$("billingPeriod").onchange=renderBilling;
+$("billingYear").onchange=renderBilling;
 $("billingPerson").onchange=renderBilling;
 $("printReport").onclick=()=>{
  const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
@@ -368,6 +401,8 @@ $("printReport").onclick=()=>{
   const url=new URL(location.href);
   url.searchParams.set("printReport","1");
   url.searchParams.set("month",$("billingMonth").value);
+  url.searchParams.set("period",$("billingPeriod").value);
+  url.searchParams.set("year",$("billingYear").value);
   url.searchParams.set("person",$("billingPerson").value||"all");
   window.open(url.toString(),"_blank");
   return;
@@ -402,8 +437,10 @@ load();
 resetWork();
 const printParams=new URLSearchParams(location.search);
 if(printParams.get("printReport")==="1"){
- const requestedMonth=printParams.get("month"),requestedPerson=printParams.get("person");
+ const requestedMonth=printParams.get("month"),requestedPerson=printParams.get("person"),requestedPeriod=printParams.get("period"),requestedYear=printParams.get("year");
  if(/^\d{4}-\d{2}$/.test(requestedMonth||""))$("billingMonth").value=requestedMonth;
+ if(requestedPeriod==="year")$("billingPeriod").value="year";
+ if(/^\d{4}$/.test(requestedYear||""))$("billingYear").value=requestedYear;
  document.querySelector('nav button[data-tab="billing"]').click();
  if(requestedPerson&&[...$("billingPerson").options].some(option=>option.value===requestedPerson))$("billingPerson").value=requestedPerson;
  renderBilling();
