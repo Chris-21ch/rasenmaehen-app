@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#28633b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rasenmähen">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Rasenmähen-Abrechnung</title>
+<style>
+:root{--green:#28633b;--light:#eaf3eb;--bg:#f4f7f4;--text:#203126}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--green);color:white;padding:22px 18px 18px}
+header h1{font-size:23px;margin:0 0 5px}
+header p{margin:0;font-size:13px;opacity:.85}
+nav{display:flex;overflow-x:auto;background:white;border-bottom:1px solid #ddd}
+nav button{flex:1;min-width:85px;border:0;background:white;padding:14px 8px;color:#526456;font-weight:600}
+nav button.active{color:var(--green);border-bottom:3px solid var(--green)}
+main{max-width:720px;margin:auto;padding:16px}
+section{display:none}
+section.active{display:block}
+h2{font-size:20px;margin:8px 0 16px}
+h3{font-size:16px;margin:8px 0 12px}
+.card{background:white;border-radius:14px;padding:16px;margin-bottom:13px;box-shadow:0 2px 8px #172b1710}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{background:var(--light);border-radius:12px;padding:15px}
+.stat small{display:block;color:#56715c;margin-bottom:7px}
+.stat strong{font-size:24px;color:var(--green)}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}
+input,select,textarea{width:100%;min-height:46px;padding:12px;border:1px solid #ccd7ce;border-radius:9px;background:white;font:inherit;color:var(--text);font-size:16px}
+textarea{min-height:70px;resize:vertical}
+button{cursor:pointer;font:inherit}
+.action{width:100%;padding:13px;border:0;border-radius:9px;background:var(--green);color:white;font-weight:650;margin-top:13px}
+.secondary{background:var(--light);color:var(--green)}
+.danger{background:#fff0ef;color:#a32e27}
+.smallbtn{padding:8px 10px;border:0;border-radius:8px;background:var(--light);color:var(--green);font-size:13px}
+.smallbtn.red{background:#fff0ef;color:#a32e27}
+.item{padding:12px 0;border-bottom:1px solid #edf0ed}
+.item:last-child{border:0}
+.itemtop{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.muted{color:#708075;font-size:13px}
+.amount{font-weight:700;color:var(--green);white-space:nowrap}
+.row{display:flex;gap:9px;align-items:center}
+.row>*{flex:1}
+.actions{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+.actions button{flex:0 0 auto}
+.total{display:flex;justify-content:space-between;padding:9px 0;font-weight:700}
+.empty{color:#718074;text-align:center;padding:22px 8px}
+hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
+@media print{
+ body{background:white}
+ header,nav,.no-print,button{display:none!important}
+ main{padding:0;max-width:none}
+ section{display:none!important}
+ #billing{display:block!important}
+ .card{box-shadow:none;border:0;padding:0}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>🌱 Rasenmähen-Abrechnung</h1>
+<p>Deine Arbeiten und Abrechnungen im Überblick</p>
+</header>
+
+<nav>
+<button class="active" data-tab="home">Übersicht</button>
+<button data-tab="people">Personen</button>
+<button data-tab="work">Arbeiten</button>
+<button data-tab="billing">Abrechnung</button>
+<button data-tab="backup">Sicherung</button>
+</nav>
+
+<main>
+<section id="home" class="active">
+<h2>Monatsübersicht</h2>
+<div class="card">
+<label for="homeMonth">Abrechnungsmonat</label>
+<input type="month" id="homeMonth">
+</div>
+<div class="stats">
+<div class="stat"><small>Arbeitsstunden</small><strong id="hoursTotal">0 h</strong></div>
+<div class="stat"><small>Gesamtbetrag</small><strong id="moneyTotal">0,00 €</strong></div>
+</div>
+<div class="card" style="margin-top:13px">
+<h3>Letzte Arbeiten</h3>
+<div id="recent"></div>
+</div>
+<div class="card">
+<h3>Personen im Überblick</h3>
+<div id="homePeople"></div>
+</div>
+</section>
+
+<section id="people">
+<h2>Personen verwalten</h2>
+<div class="card">
+<h3 id="personFormTitle">Neue Person hinzufügen</h3>
+<input type="hidden" id="personId">
+<label for="personName">Name</label>
+<input id="personName" placeholder="Vor- und Nachname">
+<label for="personAddress">Adresse (optional)</label>
+<input id="personAddress" placeholder="Straße, Ort">
+<label for="personRate">Stundensatz in Euro</label>
+<input id="personRate" type="number" min="0" step="0.01" placeholder="z. B. 20">
+<button class="action" id="savePerson">Person speichern</button>
+<button class="action secondary" id="cancelPerson" style="display:none">Abbrechen</button>
+</div>
+<div class="card">
+<h3>Gespeicherte Personen</h3>
+<div id="peopleList"></div>
+</div>
+</section>
+
+<section id="work">
+<h2>Arbeit erfassen</h2>
+<div class="card">
+<input type="hidden" id="workId">
+<label for="workDate">Datum</label>
+<input type="date" id="workDate">
+<label for="workPerson">Person</label>
+<select id="workPerson"><option value="">Bitte auswählen</option></select>
+<label for="workHours">Arbeitsstunden</label>
+<input id="workHours" type="number" min="0.01" step="0.25" placeholder="z. B. 2,5">
+<label for="workRate">Stundensatz in Euro</label>
+<input id="workRate" type="number" min="0" step="0.01" placeholder="Stundensatz">
+<label for="workNote">Beschreibung / Notiz</label>
+<textarea id="workNote" placeholder="z. B. Rasen gemäht, Kanten geschnitten"></textarea>
+<button class="action" id="saveWork">Arbeit speichern</button>
+<button class="action secondary" id="cancelWork" style="display:none">Abbrechen</button>
+</div>
+<div class="card">
+<h3>Arbeitseinträge</h3>
+<div id="workList"></div>
+</div>
+</section>
+
+<section id="billing">
+<h2>Monatsabrechnung</h2>
+<div class="card no-print">
+<label for="billingMonth">Monat auswählen</label>
+<input type="month" id="billingMonth">
+<label for="billingPerson">Person auswählen</label>
+<select id="billingPerson"><option value="all">Alle Personen</option></select>
+<button class="action" id="printReport">Abrechnung drucken / PDF speichern</button>
+</div>
+<div class="card" id="report"></div>
+</section>
+
+<section id="backup">
+<h2>Datensicherung</h2>
+<div class="card">
+<h3>Daten sichern</h3>
+<p class="muted">Speichere alle Personen und Arbeitseinträge als Sicherungsdatei. Bewahre diese Datei an einem sicheren Ort in der Dateien-App auf.</p>
+<button class="action" id="exportData">Sicherungsdatei erstellen</button>
+</div>
+<div class="card">
+<h3>Daten wiederherstellen</h3>
+<p class="muted">Wähle eine zuvor erstellte Sicherungsdatei aus. Die aktuell gespeicherten Daten werden durch die Sicherung ersetzt.</p>
+<input type="file" id="importFile" accept=".json,application/json">
+<button class="action secondary" id="importData">Sicherung wiederherstellen</button>
+</div>
+<div class="card">
+<h3>Hinweis</h3>
+<p class="muted">Die Daten liegen im lokalen Speicher dieses Browsers. Lösche die Browserdaten nicht, ohne vorher eine Sicherung erstellt zu haben. Eine Sicherungsdatei solltest du regelmäßig erstellen.</p>
+</div>
+</section>
+</main>
+
+<script>
+const KEY="rasenmaehen_abrechnung_v2";
+let data={people:[],works:[]};
+
+const $=id=>document.getElementById(id);
+const money=n=>Number(n||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const num=n=>Number(n||0).toLocaleString("de-DE",{maximumFractionDigits:2});
+const localDate=()=>{
+ const d=new Date();
+ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+};
+const monthNow=()=>localDate().slice(0,7);
+const formatDate=iso=>{
+ if(!iso||!/^\\d{4}-\\d{2}-\\d{2}$/.test(iso))return "";
+ const [y,m,d]=iso.split("-");
+ return d+"."+m+"."+y;
+};
+const parseDate=value=>{
+ const match=String(value||"").trim().match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/);
+ if(!match)return "";
+ const [,d,m,y]=match;
+ const check=new Date(Number(y),Number(m)-1,Number(d));
+ if(check.getFullYear()!==Number(y)||check.getMonth()!==Number(m)-1||check.getDate()!==Number(d))return "";
+ return y+"-"+m+"-"+d;
+};
+const formatMonth=iso=>{
+ if(!iso||!/^\\d{4}-\\d{2}$/.test(iso))return "";
+ const [y,m]=iso.split("-");
+ return m+"."+y;
+};
+const parseMonth=value=>{
+ const match=String(value||"").trim().match(/^(\\d{2})\\.(\\d{4})$/);
+ if(!match)return "";
+ const [,m,y]=match;
+ if(Number(m)<1||Number(m)>12)return "";
+ return y+"-"+m;
+};
+const id=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function load(){
+ try{
+  const saved=localStorage.getItem(KEY);
+  if(saved){const parsed=JSON.parse(saved);if(parsed&&Array.isArray(parsed.people)&&Array.isArray(parsed.works))data=parsed;}
+ }catch(e){alert("Die gespeicherten Daten konnten nicht gelesen werden.");}
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(data));}
+function person(id){return data.people.find(p=>p.id===id);}
+function monthWorks(m){return data.works.filter(w=>w.date?.slice(0,7)===m);}
+function total(works){return works.reduce((a,w)=>({hours:a.hours+Number(w.hours),amount:a.amount+Number(w.hours)*Number(w.rate)}),{hours:0,amount:0});}
+
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{
+ document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x===b));
+ document.querySelectorAll("main section").forEach(x=>x.classList.toggle("active",x.id===b.dataset.tab));
+ render();
+}));
+
+function render(){
+ renderPeople();renderWork();renderHome();renderBilling();
+}
+function renderPeople(){
+ $("peopleList").innerHTML=data.people.length?data.people.map(p=>`
+ <div class="item">
+ <div class="itemtop"><strong>${safe(p.name)}</strong><span class="amount">${money(p.rate)}/h</span></div>
+ <div class="muted">${safe(p.address||"Keine Adresse hinterlegt")}</div>
+ <div class="actions">
+ <button class="smallbtn" onclick="editPerson('${p.id}')">Bearbeiten</button>
+ <button class="smallbtn red" onclick="deletePerson('${p.id}')">Löschen</button>
+ </div></div>`).join(""):'<div class="empty">Noch keine Personen angelegt.</div>';
+ const current=$("workPerson").value;
+ $("workPerson").innerHTML='<option value="">Bitte auswählen</option>'+data.people.map(p=>`<option value="${p.id}">${safe(p.name)}</option>`).join("");
+ if(person(current))$("workPerson").value=current;
+ const selected=$("billingPerson").value||"all";
+ $("billingPerson").innerHTML='<option value="all">Alle Personen</option>'+data.people.map(p=>`<option value="${p.id}">${safe(p.name)}</option>`).join("");
+ $("billingPerson").value=selected==="all"||person(selected)?selected:"all";
+}
+function resetPerson(){
+ $("personId").value="";$("personName").value="";$("personAddress").value="";$("personRate").value="";
+ $("personFormTitle").textContent="Neue Person hinzufügen";$("savePerson").textContent="Person speichern";$("cancelPerson").style.display="none";
+}
+function editPerson(pid){
+ const p=person(pid);if(!p)return;
+ $("personId").value=p.id;$("personName").value=p.name;$("personAddress").value=p.address||"";
+ $("personRate").value=p.rate;$("personFormTitle").textContent="Person bearbeiten";
+ $("savePerson").textContent="Änderungen speichern";$("cancelPerson").style.display="block";
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+function deletePerson(pid){
+ const p=person(pid);if(!p)return;
+ if(!confirm("Person "+p.name+" löschen? Vorhandene Arbeitseinträge bleiben in der Abrechnung erhalten."))return;
+ data.people=data.people.filter(x=>x.id!==pid);save();render();
+}
+$("savePerson").onclick=()=>{
+ const name=$("personName").value.trim(),rate=Number($("personRate").value);
+ if(!name){alert("Bitte einen Namen eingeben.");return;}
+ if($("personRate").value===""||!Number.isFinite(rate)||rate<0){alert("Bitte einen gültigen Stundensatz eingeben.");return;}
+ const pid=$("personId").value;
+ if(pid){const p=person(pid);if(p)Object.assign(p,{name,address:$("personAddress").value.trim(),rate});}
+ else data.people.push({id:id(),name,address:$("personAddress").value.trim(),rate});
+ save();resetPerson();render();
+};
+$("cancelPerson").onclick=resetPerson;
+
+function resetWork(){
+ $("workId").value="";$("workDate").value=localDate();$("workPerson").value="";
+ $("workHours").value="";$("workRate").value="";$("workNote").value="";
+ $("saveWork").textContent="Arbeit speichern";$("cancelWork").style.display="none";
+}
+$("workPerson").onchange=()=>{
+ const p=person($("workPerson").value);
+ if(p)$("workRate").value=p.rate;
+};
+function editWork(wid){
+ const w=data.works.find(x=>x.id===wid);if(!w)return;
+ $("workId").value=w.id;$("workDate").value=w.date;$("workPerson").value=w.personId||"";
+ $("workHours").value=w.hours;$("workRate").value=w.rate;$("workNote").value=w.note||"";
+ $("saveWork").textContent="Änderungen speichern";$("cancelWork").style.display="block";
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+function deleteWork(wid){
+ if(!confirm("Diesen Arbeitseintrag wirklich löschen?"))return;
+ data.works=data.works.filter(w=>w.id!==wid);save();render();
+}
+$("saveWork").onclick=()=>{
+ const date=$("workDate").value,pid=$("workPerson").value;
+ const hours=Number($("workHours").value),rate=Number($("workRate").value);
+ if(!date||!pid||!person(pid)){alert("Bitte Datum und Person auswählen.");return;}
+ if($("workHours").value===""||!Number.isFinite(hours)||hours<=0){alert("Bitte gültige Arbeitsstunden eingeben.");return;}
+ if($("workRate").value===""||!Number.isFinite(rate)||rate<0){alert("Bitte einen gültigen Stundensatz eingeben.");return;}
+ const p=person(pid),wid=$("workId").value;
+ const entry={date,personId:pid,personName:p.name,personAddress:p.address||"",hours,rate,note:$("workNote").value.trim()};
+ if(wid){const old=data.works.find(w=>w.id===wid);if(old)Object.assign(old,entry);}
+ else data.works.push({id:id(),...entry});
+ save();resetWork();render();
+};
+$("cancelWork").onclick=resetWork;
+
+function renderWork(){
+ const works=[...data.works].sort((a,b)=>b.date.localeCompare(a.date));
+ $("workList").innerHTML=works.length?works.map(w=>`
+ <div class="item">
+ <div class="itemtop"><strong>${safe(w.personName)}</strong><span class="amount">${money(w.hours*w.rate)}</span></div>
+ <div class="muted">${safe(formatDate(w.date))} · ${num(w.hours)} Std. · ${money(w.rate)}/h</div>
+ ${w.note?`<div>${safe(w.note)}</div>`:""}
+ <div class="actions">
+ <button class="smallbtn" onclick="editWork('${w.id}')">Bearbeiten</button>
+ <button class="smallbtn red" onclick="deleteWork('${w.id}')">Löschen</button>
+ </div></div>`).join(""):'<div class="empty">Noch keine Arbeiten erfasst.</div>';
+}
+function renderHome(){
+ const m=$("homeMonth").value||monthNow();$("homeMonth").value=m;
+ const works=monthWorks(m),t=total(works);
+ $("hoursTotal").textContent=num(t.hours)+" h";$("moneyTotal").textContent=money(t.amount);
+ const recent=[...works].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
+ $("recent").innerHTML=recent.length?recent.map(w=>`
+ <div class="item"><div class="itemtop"><strong>${safe(w.personName)}</strong><span class="amount">${money(w.hours*w.rate)}</span></div>
+ <div class="muted">${safe(formatDate(w.date))} · ${num(w.hours)} Std.</div>${w.note?`<div class="muted">${safe(w.note)}</div>`:""}</div>`).join(""):'<div class="empty">Für diesen Monat gibt es noch keine Arbeiten.</div>';
+ $("homePeople").innerHTML=data.people.length?data.people.map(p=>{
+ const pt=total(works.filter(w=>w.personId===p.id));
+ return `<div class="item itemtop"><span>${safe(p.name)}<span class="muted"> · ${num(pt.hours)} Std.</span></span><span class="amount">${money(pt.amount)}</span></div>`;
+ }).join(""):'<div class="empty">Lege zuerst eine Person an.</div>';
+}
+function renderBilling(){
+ const m=$("billingMonth").value||monthNow();$("billingMonth").value=m;
+ const chosen=$("billingPerson").value||"all";
+ const works=monthWorks(m).filter(w=>chosen==="all"||w.personId===chosen);
+ const t=total(works);
+ let html=`<h2>Abrechnung ${safe(m)}</h2>`;
+ if(chosen==="all"){
+  html+='<h3>Übersicht aller Personen</h3>';
+  const ids=[...new Set(works.map(w=>w.personId))];
+  html+=ids.map(pid=>{
+   const ws=works.filter(w=>w.personId===pid),pt=total(ws);
+   return `<div class="item"><div class="total"><span>${safe(ws[0].personName)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div></div>`;
+  }).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
+ }else{
+  const p=person(chosen),name=p?.name||works[0]?.personName||"Person";
+  html+=`<h3>${safe(name)}</h3>`;
+  if(p?.address)html+=`<div class="muted">${safe(p.address)}</div>`;
+  html+='<hr>';
+  html+=works.map(w=>`<div class="item"><div class="itemtop"><strong>${safe(formatDate(w.date))}</strong><span class="amount">${money(w.hours*w.rate)}</span></div><div class="muted">${num(w.hours)} Std. × ${money(w.rate)}</div>${w.note?`<div>${safe(w.note)}</div>`:""}</div>`).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
+ }
+ html+=`<hr><div class="total"><span>Gesamtstunden</span><span>${num(t.hours)} h</span></div><div class="total"><span>Gesamtbetrag</span><span>${money(t.amount)}</span></div>`;
+ $("report").innerHTML=html;
+}
+$("homeMonth").value=monthNow();$("billingMonth").value=monthNow();
+$("homeMonth").onchange=renderHome;
+$("billingMonth").onchange=renderBilling;
+$("billingPerson").onchange=renderBilling;
+$("printReport").onclick=()=>window.print();
+
+$("exportData").onclick=()=>{
+ const backup={app:"Rasenmähen-Abrechnung",version:2,createdAt:new Date().toISOString(),data};
+ const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="Rasenmaehen-Sicherung-"+localDate()+".json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+};
+$("importData").onclick=()=>{
+ const file=$("importFile").files[0];
+ if(!file){alert("Bitte zuerst eine Sicherungsdatei auswählen.");return;}
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const backup=JSON.parse(reader.result),incoming=backup.data;
+   if(!incoming||!Array.isArray(incoming.people)||!Array.isArray(incoming.works))throw new Error();
+   if(!confirm("Die aktuellen Daten werden ersetzt. Möchtest du fortfahren?"))return;
+   data=incoming;save();render();alert("Die Sicherung wurde wiederhergestellt.");
+   $("importFile").value="";
+  }catch(e){alert("Diese Datei ist keine gültige Sicherung der App.");}
+ };
+ reader.readAsText(file);
+};
+
+load();
+resetWork();
+render();
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
+</script>
+</body>
+</html>
