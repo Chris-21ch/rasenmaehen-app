@@ -78,17 +78,25 @@ hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
 
 <main>
 <section id="home" class="active">
-<h2>Monatsübersicht</h2>
+<h2 id="homeTitle">Monatsübersicht</h2>
 <div class="card">
-<label for="homeMonth">Abrechnungsmonat</label>
-<input type="month" id="homeMonth">
+<label for="homePeriod">Übersicht auswählen</label>
+<select id="homePeriod"><option value="month">Monatsübersicht</option><option value="year">Jahresübersicht</option></select>
+<div id="homeMonthField">
+ <label for="homeMonth">Abrechnungsmonat</label>
+ <input type="month" id="homeMonth">
+</div>
+<div id="homeYearField" style="display:none">
+ <label for="homeYear">Jahr auswählen</label>
+ <input type="number" id="homeYear" min="2000" max="2100" step="1" inputmode="numeric">
+</div>
 </div>
 <div class="stats">
 <div class="stat"><small>Arbeitsstunden</small><strong id="hoursTotal">0 h</strong></div>
 <div class="stat"><small>Gesamtbetrag</small><strong id="moneyTotal">0,00 €</strong></div>
 </div>
 <div class="card" style="margin-top:13px">
-<h3>Letzte Arbeiten</h3>
+<h3 id="recentTitle">Letzte Arbeiten</h3>
 <div id="recent"></div>
 </div>
 <div class="card">
@@ -330,8 +338,21 @@ function renderWork(){
  </div></div>`).join(""):'<div class="empty">Noch keine Arbeiten erfasst.</div>';
 }
 function renderHome(){
- const m=$("homeMonth").value||monthNow();$("homeMonth").value=m;
- const works=monthWorks(m),t=total(works);
+ const period=$("homePeriod").value||"month";
+ $("homeMonthField").style.display=period==="month"?"block":"none";
+ $("homeYearField").style.display=period==="year"?"block":"none";
+ let works;
+ if(period==="year"){
+  $("recentTitle").textContent="Monatswerte";
+  const y=String($("homeYear").value||new Date().getFullYear());$("homeYear").value=y;
+  works=data.works.filter(w=>w.date?.slice(0,4)===y);
+  $("homeTitle").textContent=`Jahresübersicht ${y}`;
+ }else{
+  const m=$("homeMonth").value||monthNow();$("homeMonth").value=m;
+  works=monthWorks(m);
+  $("homeTitle").textContent="Monatsübersicht";
+ }
+ const t=total(works);
  $("hoursTotal").textContent=num(t.hours)+" h";$("moneyTotal").textContent=money(t.amount);
  const recent=[...works].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
  $("recent").innerHTML=recent.length?recent.map(w=>`
@@ -341,6 +362,16 @@ function renderHome(){
  const pt=total(works.filter(w=>w.personId===p.id));
  return `<div class="item itemtop"><span>${safe(p.name)}<span class="muted"> · ${num(pt.hours)} Std.</span></span><span class="amount">${money(pt.amount)}</span></div>`;
  }).join(""):'<div class="empty">Lege zuerst eine Person an.</div>';
+ if(period==="year"){
+  const byMonth=new Map();
+  works.forEach(w=>{const key=w.date.slice(0,7);if(!byMonth.has(key))byMonth.set(key,[]);byMonth.get(key).push(w);});
+  const rows=[...byMonth.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,ws])=>{
+   const mt=total(ws),[y,m]=key.split("-");
+   const label=new Intl.DateTimeFormat("de-AT",{month:"long"}).format(new Date(Number(y),Number(m)-1,1));
+   return `<div class="item itemtop"><span>${safe(label)}<span class="muted"> · ${num(mt.hours)} Std.</span></span><span class="amount">${money(mt.amount)}</span></div>`;
+  }).join("")||'<div class="empty">Für dieses Jahr gibt es noch keine Arbeiten.</div>';
+  $("recent").innerHTML=rows;
+ }else $("recentTitle").textContent="Letzte Arbeiten";
 }
 function renderBilling(){
  const period=$("billingPeriod").value||"month";
@@ -388,8 +419,10 @@ function renderBilling(){
  html+=`<hr><div class="total"><span>Gesamtstunden</span><span>${num(t.hours)} h</span></div><div class="total"><span>Gesamtbetrag</span><span>${money(t.amount)}</span></div>`;
  $("report").innerHTML=html;
 }
-$("homeMonth").value=monthNow();$("billingMonth").value=monthNow();$("billingYear").value=new Date().getFullYear();
+$("homeMonth").value=monthNow();$("homeYear").value=new Date().getFullYear();$("billingMonth").value=monthNow();$("billingYear").value=new Date().getFullYear();
 $("homeMonth").onchange=renderHome;
+$("homePeriod").onchange=renderHome;
+$("homeYear").onchange=renderHome;
 $("billingMonth").onchange=renderBilling;
 $("billingPeriod").onchange=renderBilling;
 $("billingYear").onchange=renderBilling;
