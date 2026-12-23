@@ -49,6 +49,11 @@ button{cursor:pointer;font:inherit}
 .row>*{flex:1}
 .actions{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
 .actions button{flex:0 0 auto}
+.person-payment{display:flex;align-items:center;gap:10px;min-width:0}
+.payment-check{width:22px;height:22px;min-height:22px;flex:0 0 22px;accent-color:var(--green);margin:0}
+.paid-badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:650;white-space:nowrap}
+.paid-badge.yes{background:#e5f4e8;color:#28633b}
+.paid-badge.no{background:#fff0ef;color:#a32e27}
 .total{display:flex;justify-content:space-between;padding:9px 0;font-weight:700}
 .empty{color:#718074;text-align:center;padding:22px 8px}
 hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
@@ -101,6 +106,7 @@ hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
 </div>
 <div class="card">
 <h3>Personen im Überblick</h3>
+<div class="muted" id="paymentMonthLabel"></div>
 <div id="homePeople"></div>
 </div>
 </section>
@@ -190,7 +196,7 @@ hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
 
 <script>
 const KEY="rasenmaehen_abrechnung_v2";
-let data={people:[],works:[]};
+let data={people:[],works:[],payments:{}};
 
 const $=id=>document.getElementById(id);
 const money=n=>Number(n||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
@@ -231,11 +237,20 @@ const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"
 function load(){
  try{
   const saved=localStorage.getItem(KEY);
-  if(saved){const parsed=JSON.parse(saved);if(parsed&&Array.isArray(parsed.people)&&Array.isArray(parsed.works))data=parsed;}
+  if(saved){const parsed=JSON.parse(saved);if(parsed&&Array.isArray(parsed.people)&&Array.isArray(parsed.works))data={...parsed,payments:parsed.payments&&typeof parsed.payments==="object"?parsed.payments:{}};}
  }catch(e){alert("Die gespeicherten Daten konnten nicht gelesen werden.");}
 }
 function save(){localStorage.setItem(KEY,JSON.stringify(data));}
 function person(id){return data.people.find(p=>p.id===id);}
+function paymentKey(pid,month){return pid+"|"+month;}
+function isPaid(pid,month){return Boolean(data.payments?.[paymentKey(pid,month)]);}
+function paymentBadge(pid,month){return `<span class="paid-badge ${isPaid(pid,month)?"yes":"no"}">${isPaid(pid,month)?"Bereits bezahlt":"Noch nicht bezahlt"}</span>`;}
+function setPaid(pid,month,checked){
+ if(!data.payments)data.payments={};
+ const key=paymentKey(pid,month);
+ if(checked)data.payments[key]=true;else delete data.payments[key];
+ save();render();
+}
 function monthWorks(m){return data.works.filter(w=>w.date?.slice(0,7)===m);}
 function total(works){return works.reduce((a,w)=>({hours:a.hours+Number(w.hours),amount:a.amount+Number(w.hours)*Number(w.rate)}),{hours:0,amount:0});}
 
@@ -354,13 +369,16 @@ function renderHome(){
  }
  const t=total(works);
  $("hoursTotal").textContent=num(t.hours)+" h";$("moneyTotal").textContent=money(t.amount);
+ const paymentMonth=period==="year"?monthNow():$("homeMonth").value;
+ $("paymentMonthLabel").textContent="Zahlungsstatus für "+new Intl.DateTimeFormat("de-AT",{month:"long",year:"numeric"}).format(new Date(Number(paymentMonth.slice(0,4)),Number(paymentMonth.slice(5,7))-1,1));
  const recent=[...works].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
  $("recent").innerHTML=recent.length?recent.map(w=>`
  <div class="item"><div class="itemtop"><strong>${safe(w.personName)}</strong><span class="amount">${money(w.hours*w.rate)}</span></div>
  <div class="muted">${safe(formatDate(w.date))} · ${num(w.hours)} Std.</div>${w.note?`<div class="muted">${safe(w.note)}</div>`:""}</div>`).join(""):'<div class="empty">Für diesen Monat gibt es noch keine Arbeiten.</div>';
  $("homePeople").innerHTML=data.people.length?data.people.map(p=>{
  const pt=total(works.filter(w=>w.personId===p.id));
- return `<div class="item itemtop"><span>${safe(p.name)}<span class="muted"> · ${num(pt.hours)} Std.</span></span><span class="amount">${money(pt.amount)}</span></div>`;
+ const checked=isPaid(p.id,paymentMonth)?"checked":"";
+ return `<div class="item itemtop"><span class="person-payment"><input class="payment-check" type="checkbox" ${checked} aria-label="${isPaid(p.id,paymentMonth)?"Als bezahlt markiert":"Als nicht bezahlt markiert"}: ${safe(p.name)}" onchange="setPaid('${p.id}','${paymentMonth}',this.checked)"><span>${safe(p.name)}<span class="muted"> · ${num(pt.hours)} Std.</span></span></span><span class="amount">${money(pt.amount)}</span></div>`;
  }).join(""):'<div class="empty">Lege zuerst eine Person an.</div>';
  if(period==="year"){
   const byMonth=new Map();
@@ -390,13 +408,13 @@ function renderBilling(){
  }
  works=works.filter(w=>chosen==="all"||w.personId===chosen).sort((a,b)=>a.date.localeCompare(b.date));
  const t=total(works);
- const monthlyRows=entries=>{
+ const monthlyRows=(entries,pid)=>{
   const byMonth=new Map();
   entries.forEach(w=>{const key=w.date.slice(0,7);if(!byMonth.has(key))byMonth.set(key,[]);byMonth.get(key).push(w);});
   return [...byMonth.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,ws])=>{
    const mt=total(ws),[y,m]=key.split("-");
    const monthName=new Intl.DateTimeFormat("de-AT",{month:"long",year:"numeric"}).format(new Date(Number(y),Number(m)-1,1));
-   return `<div class="item itemtop"><span>${safe(monthName)}<span class="muted"> · ${num(mt.hours)} Std.</span></span><span class="amount">${money(mt.amount)}</span></div>`;
+   return `<div class="item"><div class="itemtop"><span>${safe(monthName)}<span class="muted"> · ${num(mt.hours)} Std.</span></span><span class="amount">${money(mt.amount)}</span></div>${paymentBadge(pid,key)}</div>`;
   }).join("")||'<div class="empty">Keine Arbeiten in diesem Zeitraum.</div>';
  };
  let html=`<h2>${title}</h2>`;
@@ -406,15 +424,16 @@ function renderBilling(){
   html+=ids.map(pid=>{
    const ws=works.filter(w=>w.personId===pid),pt=total(ws),name=ws[0].personName||person(pid)?.name||"Person";
    return period==="year"
-    ? `<div class="item"><div class="total"><span>${safe(name)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div>${monthlyRows(ws)}</div>`
-    : `<div class="item"><div class="total"><span>${safe(name)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div></div>`;
+    ? `<div class="item"><div class="total"><span>${safe(name)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div>${monthlyRows(ws,pid)}</div>`
+    : `<div class="item"><div class="total"><span>${safe(name)}</span><span>${money(pt.amount)}</span></div><div class="muted">${num(pt.hours)} Arbeitsstunden</div>${paymentBadge(pid,$("billingMonth").value)}</div>`;
   }).join("")||`<div class="empty">Keine Arbeiten in diesem ${period==="year"?"Jahr":"Monat"}.</div>`;
  }else{
   const p=person(chosen),name=p?.name||works[0]?.personName||"Person";
   html+=`<h3>${safe(name)}</h3>`;
   if(p?.address)html+=`<div class="muted">${safe(p.address)}</div>`;
+  if(period==="month")html+=`<div style="margin-top:8px">${paymentBadge(chosen,$("billingMonth").value)}</div>`;
   html+='<hr>';
-  html+=period==="year"?monthlyRows(works):works.map(w=>`<div class="item"><div class="itemtop"><strong>${safe(formatDate(w.date))}</strong><span class="amount">${money(w.hours*w.rate)}</span></div><div class="muted">${num(w.hours)} Std. × ${money(w.rate)}</div>${w.note?`<div>${safe(w.note)}</div>`:""}</div>`).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
+  html+=period==="year"?monthlyRows(works,chosen):works.map(w=>`<div class="item"><div class="itemtop"><strong>${safe(formatDate(w.date))}</strong><span class="amount">${money(w.hours*w.rate)}</span></div><div class="muted">${num(w.hours)} Std. × ${money(w.rate)}</div>${w.note?`<div>${safe(w.note)}</div>`:""}</div>`).join("")||'<div class="empty">Keine Arbeiten in diesem Monat.</div>';
  }
  html+=`<hr><div class="total"><span>Gesamtstunden</span><span>${num(t.hours)} h</span></div><div class="total"><span>Gesamtbetrag</span><span>${money(t.amount)}</span></div>`;
  $("report").innerHTML=html;
@@ -459,7 +478,7 @@ $("importData").onclick=()=>{
    const backup=JSON.parse(reader.result),incoming=backup.data;
    if(!incoming||!Array.isArray(incoming.people)||!Array.isArray(incoming.works))throw new Error();
    if(!confirm("Die aktuellen Daten werden ersetzt. Möchtest du fortfahren?"))return;
-   data=incoming;save();render();alert("Die Sicherung wurde wiederhergestellt.");
+   data={...incoming,payments:incoming.payments&&typeof incoming.payments==="object"?incoming.payments:{}};save();render();alert("Die Sicherung wurde wiederhergestellt.");
    $("importFile").value="";
   }catch(e){alert("Diese Datei ist keine gültige Sicherung der App.");}
  };
