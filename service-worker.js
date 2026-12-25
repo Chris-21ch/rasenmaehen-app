@@ -1,4 +1,4 @@
-const CACHE = "rasenmaehen-pwa-v5";
+const CACHE = "rasenmaehen-pwa-v6";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", event => {
@@ -7,7 +7,7 @@ self.addEventListener("install", event => {
 });
 
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("rasenmaehen-pwa-") && key !== CACHE).map(key => caches.delete(key)))));
   self.clients.claim();
 });
 

@@ -57,14 +57,6 @@ button{cursor:pointer;font:inherit}
 .total{display:flex;justify-content:space-between;padding:9px 0;font-weight:700}
 .empty{color:#718074;text-align:center;padding:22px 8px}
 hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
-@media print{
- body{background:white}
- header,nav,.no-print,button{display:none!important}
- main{padding:0;max-width:none}
- section{display:none!important}
- #billing{display:block!important}
- .card{box-shadow:none;border:0;padding:0}
-}
 </style>
 </head>
 <body>
@@ -169,7 +161,7 @@ hr{border:0;border-top:1px solid #e8eee8;margin:12px 0}
 </div>
 <label for="billingPerson">Person auswählen</label>
 <select id="billingPerson"><option value="all">Alle Personen</option></select>
-<button class="action" id="printReport">Abrechnung drucken / PDF speichern</button>
+<button class="action" id="savePdf">PDF speichern</button>
 </div>
 <div class="card" id="report"></div>
 </section>
@@ -446,20 +438,71 @@ $("billingMonth").onchange=renderBilling;
 $("billingPeriod").onchange=renderBilling;
 $("billingYear").onchange=renderBilling;
 $("billingPerson").onchange=renderBilling;
-$("printReport").onclick=()=>{
- const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
- const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
- if(standalone&&ios){
-  const url=new URL(location.href);
-  url.searchParams.set("printReport","1");
-  url.searchParams.set("month",$("billingMonth").value);
-  url.searchParams.set("period",$("billingPeriod").value);
-  url.searchParams.set("year",$("billingYear").value);
-  url.searchParams.set("person",$("billingPerson").value||"all");
-  window.open(url.toString(),"_blank");
-  return;
+function makeReportPdf(){
+ const width=1240,height=1754,margin=90,canvases=[];
+ const lines=$("report").innerText.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+ let canvas,ctx,y;
+ function newPage(){
+  canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+  ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);
+  ctx.fillStyle="#28633b";ctx.font="bold 26px -apple-system, Arial, sans-serif";
+  ctx.fillText("Rasenmähen-Abrechnung",margin,65);
+  ctx.fillRect(margin,82,width-2*margin,3);y=140;canvases.push(canvas);
  }
- window.print();
+ newPage();
+ lines.forEach((line,index)=>{
+  const font=index===0?"bold 34px -apple-system, Arial, sans-serif":"24px -apple-system, Arial, sans-serif";
+  const lineHeight=index===0?48:36;
+  ctx.font=font;
+  const words=line.split(/\s+/);let row="";
+  const draw=()=>{
+   if(y>height-110)newPage();
+   ctx.font=font;ctx.fillStyle="#203126";ctx.fillText(row,margin,y);y+=lineHeight;
+  };
+  words.forEach(word=>{
+   const next=row?row+" "+word:word;
+   if(row&&ctx.measureText(next).width>width-2*margin){draw();row=word;}else row=next;
+  });
+  if(row)draw();
+  y+=8;
+ });
+ const encoder=new TextEncoder(),parts=[],offsets=[0];let offset=0;
+ function add(value){const bytes=typeof value==="string"?encoder.encode(value):value;parts.push(bytes);offset+=bytes.length;}
+ function obj(n,body){offsets[n]=offset;add(n+" 0 obj\n"+body+"\nendobj\n");}
+ add("%PDF-1.4\n");
+ obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+ obj(2,"<< /Type /Pages /Count "+canvases.length+" /Kids ["+canvases.map((_,i)=>(3+3*i)+" 0 R").join(" ")+"] >>");
+ canvases.forEach((page,i)=>{
+  const pageId=3+3*i,imageId=pageId+1,contentId=pageId+2;
+  const c=page.getContext("2d");c.fillStyle="#708075";c.font="20px Arial, sans-serif";
+  c.fillText("Seite "+(i+1)+" / "+canvases.length,margin,height-45);
+  const binary=atob(page.toDataURL("image/jpeg",0.92).split(",")[1]);
+  const jpeg=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+  obj(pageId,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 "+imageId+" 0 R >> >> /Contents "+contentId+" 0 R >>");
+  offsets[imageId]=offset;add(imageId+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+width+" /Height "+height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpeg.length+" >>\nstream\n");
+  add(jpeg);add("\nendstream\nendobj\n");
+  const commands="q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n";
+  obj(contentId,"<< /Length "+encoder.encode(commands).length+" >>\nstream\n"+commands+"endstream");
+ });
+ const xref=offset,count=3+3*canvases.length;
+ add("xref\n0 "+count+"\n0000000000 65535 f \n");
+ for(let i=1;i<count;i++)add(String(offsets[i]).padStart(10,"0")+" 00000 n \n");
+ add("trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+ return new Blob(parts,{type:"application/pdf"});
+}
+$("savePdf").onclick=async()=>{
+ try{
+  const blob=makeReportPdf(),period=$("billingPeriod").value==="year"?$("billingYear").value:$("billingMonth").value;
+  const name="Rasenmaehen-Abrechnung-"+period+".pdf",file=new File([blob],name,{type:"application/pdf"});
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  if(ios&&navigator.canShare&&navigator.canShare({files:[file]})){
+   try{await navigator.share({files:[file],title:"Abrechnung als PDF"});return;}
+   catch(e){if(e.name==="AbortError")return;}
+  }
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+ }catch(e){alert("Die PDF-Datei konnte nicht erstellt werden. Bitte versuche es erneut.");}
 };
 
 $("exportData").onclick=()=>{
@@ -487,16 +530,6 @@ $("importData").onclick=()=>{
 
 load();
 resetWork();
-const printParams=new URLSearchParams(location.search);
-if(printParams.get("printReport")==="1"){
- const requestedMonth=printParams.get("month"),requestedPerson=printParams.get("person"),requestedPeriod=printParams.get("period"),requestedYear=printParams.get("year");
- if(/^\d{4}-\d{2}$/.test(requestedMonth||""))$("billingMonth").value=requestedMonth;
- if(requestedPeriod==="year")$("billingPeriod").value="year";
- if(/^\d{4}$/.test(requestedYear||""))$("billingYear").value=requestedYear;
- document.querySelector('nav button[data-tab="billing"]').click();
- if(requestedPerson&&[...$("billingPerson").options].some(option=>option.value===requestedPerson))$("billingPerson").value=requestedPerson;
- renderBilling();
-}
 render();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
 </script>
