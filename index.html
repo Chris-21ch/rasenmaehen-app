@@ -33,6 +33,8 @@ h3{font-size:16px;margin:8px 0 12px}
 .stat strong{font-size:24px;color:var(--green)}
 label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}
 input,select,textarea{width:100%;min-height:46px;padding:12px;border:1px solid #ccd7ce;border-radius:9px;background:white;font:inherit;color:var(--text);font-size:16px}
+input[type="date"],input[type="month"]{display:block;width:100%;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none}
+input[type="date"]::-webkit-date-and-time-value,input[type="month"]::-webkit-date-and-time-value{min-width:0;text-align:left}
 textarea{min-height:70px;resize:vertical}
 button{cursor:pointer;font:inherit}
 .action{width:100%;padding:13px;border:0;border-radius:9px;background:var(--green);color:white;font-weight:650;margin-top:13px}
